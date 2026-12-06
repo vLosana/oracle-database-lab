@@ -30,11 +30,27 @@ CÓMO SE RELLENA
 
 ## Parte C · C03 · Literales y análisis completos
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).
+Con literales: 3350ms en total, siendo mas o menos 0.67ms/ficha y 5056 hard parses
+Con variables de enlace 160ms en total y, siendo 0.032ms/ficha y 28 hard parses, siendo el más rápido
+Con CURSOR_SHARING = FORCE 190ms en total, siendo 0.038ms/ficha y 28 hard parses, siendo el segundo más rápido
+- Evidencia: docs/bitacora/lab7/evidencia/casos/20261206T184044Z_C03_observar.txt
+
 2. ¿Por qué FORCE es un puente y no la solución? ¿Qué ve el DBA en V$SQL que lo delata (FORCE_MATCHING_SIGNATURE)?
+FORCE es solo un parche temporal, sustituye todos los literales a ciegas por variables bind internas, incluso los que el optimizador necesita conocer para calcular buenos planes. En V$SQL los literales se detectan porque aparecen cientos o miles de SQL_ID distintos con una sola ejecución en cada uno, en mi caso 1 760 SQL_ID, pero todos comparten la misma firma (FORCE_MATCHING_SIGNATURE)
+- Evidencia: 
+	docs/bitacora/lab7/evidencia/casos/20261206T183631Z_C03_diagnosticar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T184044Z_C03_observar.0
 
 ## Parte C · C04 · El informe que se desborda a TEMP
 1. Bloques de TEMP, tipo de pasada y tiempo del informe antes y después. ¿Qué hacía el disparador de logon?
+Al principio el modo LEGADO tardaba 2060ms porque escribía y leía 5456 bloques escritos en TEMP, pasada 1 PASS (necesitaba 48MB). Al quitar el disparador (AUTO_COMPLETO), bajó a 880ms con 0 bloques en TEMP y pasada OPTIMAL, usando 63.7MB en memoria, con la consulta Top-N para que haya un top de 100 cayó hasta los 80ms, igual con 0 bloques en TEMP y 0.0MB usados. El disparador de LOGON lo que hacía al conectarse era forzar la política de memoria en MANUAL y limitar el sort_area_size a 1MB
+- Evidencia: 
+	docs/bitacora/lab7/evidencia/casos/20261206T185858Z_C04_diagnosticar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T190441Z_C04_observar.txt
+
 2. ¿Por qué el TOP 100 cabe en memoria y el informe completo no?
+El informe completo necesitaba entre 48 y 63.7MB de área para ordenar el millón de filas entero: en PGA automática sí cabe, el global memory bound es de 100MB, pero no cabía en el límite de 1MB que forzaba el disparador y por eso desbordaba a TEMP. En cambio, el TOP 100 usa una ordenación Top-N solo mantiene en memoria las 100 primeras filas descartando el resto al vuelo, esto quiere decir que prácticamente ocupa 0.0MB y habría cabido aún con ese límite de 1MB
+- Evidencia: docs/bitacora/lab7/evidencia/casos/20261206T190441Z_C04_observar.txt
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
