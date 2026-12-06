@@ -62,32 +62,100 @@ En V1 hacía 5 227 lecturas por búsqueda con un p95 de 52,6 ms, mientras que en
 - Evidencia: 
 	docs/bitacora/lab7/evidencia/casos/20261206T193147Z_C07_validar.txt
 	docs/bitacora/lab7/evidencia/casos/20261206T192917Z_C07_entender.txt
-  
+
 
 ## Parte D · C08 · E-Rows frente a A-Rows
 1. Estimación y filas reales antes y después del grupo de columnas. ¿En qué línea del plan se separan por primera vez?
+Antes de crear el grupo de columnas, en la línea 3 aparecía un problema (TABLE ACCESS CLIENTE): el optimizador calculaba que obtendría solo 3 filas (E-Rows = 3) cuando en realidad salían 56 (A-Rows = 56). Ese fallo de cálculo se va arrastrando hacia arriba en el plan, haciendo que los NESTED LOOPS de las líneas 2 y 1 estimen 30 y 28 filas respectivamente, cuando en realidad devuelven 599. Después de crear el grupo de columnas, la línea 3 pasa a estimar 50 filas frente a las 56 reales y ajusta la línea 1, que sube a 496 estimadas frente a 599. Leyendo el plan de dentro afuera, se separan por primera vez en la línea 3 y no en la 4. Esta línea (INDEX RANGE SCAN por ciudad) acierta bastante al principio (estima 50 frente a 56 reales), por lo que el desajuste nace justo en el paso siguiente, cuando se aplica el filtro por comunidad en la línea 3.
+- Evidencia: 
+	docs/bitacora/lab7/evidencia/casos/20261206T195213Z_C08_diagnosticar.txt 
+	docs/bitacora/lab7/evidencia/casos/20261206T195330Z_C08_solucionar.txt
+
 2. ¿Por qué el optimizador multiplicaba mal las dos selectividades?
+Porque al tener solo estadísticas por separado de cada columna, el optimizador asume que CIUDAD y COMUNIDAD son independientes entre sí y multiplica sus selectividades individuales (100 000 × 1/2 000 × 1/18 ≈ 2,8; la salida del caso da 2,9, unos 3 clientes, frente a 56 reales). En realidad están totalmente relacionadas (MAX_COMUNIDADES_POR_CIUDAD = 1): cada ciudad pertenece a una única comunidad, así que filtrar por comunidad no descarta ninguna fila. El grupo de columnas (SYS_STUBJHRJ63BYYQ61EBQAQU2TM_) lo corrige al contar las 2 000 combinaciones distintas reales que existen entre ambas columnas.
+- Evidencia: 
+	docs/bitacora/lab7/evidencia/casos/20261206T195159Z_C08_entender.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T195512Z_C08_observar.txt
+
 
 ## Parte E · C12 · Estadísticas obsoletas
 1. Filas según las estadísticas y reales; método de unión y lecturas antes y después.
+Las estadísticas antiguas decían que CARRITO tenía 100 filas, pero en realidad tenía 200 100. Como Oracle creía que era muy pequeña, elegía un NESTED LOOPS y hacía 212 113 lecturas. Al actualizar las estadísticas de CARRITO, cambia a un HASH JOIN y baja a 5 907 lecturas (36 veces menos).
+- Evidencia:
+	docs/bitacora/lab7/evidencia/casos/20261206T202009Z_C12_entender.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T202333Z_C12_validar.txt
+
 2. ¿Por qué la tarea automática no lo habría arreglado a tiempo? ¿Quién debe recoger y cuándo?
+La tarea automática solo salta por la noche, en la ventana de mantenimiento (la siguiente es el lunes 7 de diciembre a las 22:00, y solo actúa si hay más de un 10 % de cambios, STALE_PERCENT = 10). Si la carga termina fuera de la ventana, las estadísticas no se actualizan hasta la noche siguiente y los informes de todo el día van con el plan equivocado, haciendo 36 veces más lecturas. Por eso tiene que ser el propio proceso de carga quien recoja las estadísticas justo al terminar (runbook RB-2), y solo de la tabla CARRITO, que es la que ha cambiado.
+- Evidencia:
+	docs/bitacora/lab7/evidencia/casos/20261206T202339Z_C12_observar.txt
+
 
 ## Parte E · C13 · El ciclo de estadísticas con red
 1. Describe el ciclo que seguiste (pendientes, probar, publicar, restaurar, bloquear) con la vista que comprueba cada paso.
+Pendientes: Puse PUBLISH = FALSE y recogí estadísticas para que quedaran guardadas sin aplicarse (las de las 20:43:05 frente a las de las 20:40:50), comprobándolo en DBA_TAB_PENDING_STATS.
+Probar: Activé optimizer_use_pending_statistics = TRUE solo en mi sesión y generé un EXPLAIN PLAN, viendo en PLAN_TABLE que la estimación ya clavaba las 185277 filas reales sin afectar al resto de usuarios.
+Publicar: Ejecuté PUBLISH_PENDING_STATS y volví a poner PUBLISH = TRUE, verificando en DBA_TAB_COL_STATISTICS que aparecía el histograma FREQUENCY en ESTADO, que DBA_TAB_PENDING_STATS quedaba vacío y en DBA_TAB_STATISTICS que STALE = NO.
+Restaurar: Revertí el cambio con RESTORE_TABLE_STATS a 60 s antes, revisé DBA_TAB_STATS_HISTORY —donde salen las 3 recogidas y la retención de 31 días— y confirmé en DBA_TAB_COL_STATISTICS que el histograma de ESTADO volvía a NONE.
+Bloquear: Fijé las estadísticas con LOCK_TABLE_STATS y lo comprobé con DBA_TAB_STATISTICS (STATT_TYPE_LOCKED / STATTYPE_LOCKED = ALL), asegurando que nuevas recogidas no las sobrescribieran.
+- Evidencias:
+	docs/bitacora/lab7/evidencia/casos/20261206T204309Z_C13_solucionar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T204314Z_C13_validar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T204323Z_C13_observar.txt
+
 2. ¿Qué error obtuviste al recoger sobre estadísticas bloqueadas y cómo se recoge si de verdad hace falta?
+Cuando la tabla está bloqueada (STATTYPE_LOCKED = ALL) y se ejecuta GATHER_TABLE_STATS, Oracle devuelve ORA-20005: object statistics are locked (stattype = ALL).
+Las dos formas de sortearlo si de verdad hace falta son:
+Desbloquear antes la tabla con DBMS_STATS.UNLOCK_TABLE_STATS y recoger con normalidad, decidiendo después si se vuelve a bloquear.
+Forzar la recogida puntual pasando force => TRUE en GATHER_TABLE_STATS sin eliminar el bloqueo permanente.
+La clave no es aplicar ninguna a ciegas, sino actuar con criterio: si las estadísticas estaban bloqueadas era para proteger un estado concreto frente a recogidas automáticas o rutinarias.
+- Evidencia:
+	docs/bitacora/lab7/evidencia/casos/20261206T204323Z_C13_observar.txt
 
 ## Parte E · C14 · El índice invisible
 1. Lecturas por apertura del panel antes y después. ¿Cómo probaste el índice sin que lo viera nadie más?
+La lectura de antes era 5 266 lecturas lógicas (con TABLE ACCESS FULL) en un tiempo de 16,9 ms; una vez creado el índice compuesto IX_T6_C14_PEND en (estado, canal, fecha_pedido), bajan a 118 lecturas por apertura (45 veces menos que antes, pasando de 16,9 ms a 0,26 ms).
+Para ello se creó el índice directamente como INVISIBLE (VALID), comprobando con un EXPLAIN PLAN normal que el optimizador seguía haciendo TABLE ACCESS FULL para el resto de sesiones; luego se activó optimizer_use_invisible_indexes = TRUE únicamente a nivel de sesión, verificando que el plan cambiaba a INDEX RANGE SCAN usando las tres columnas como predicado de acceso antes de pasarlo a VISIBLE.
+- Evidencias para poner al final de la 1:
+	docs/bitacora/lab7/evidencia/casos/20261206T211115Z_C14_solucionar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T211202Z_C14_validar.txt
+
 2. Redo con el índice INVISIBLE y VISIBLE: ¿qué demuestra?
+Los tres datos de redo (al actualizar el canal de 20 000 pedidos):
+	Con el índice en INVISIBLE: 10402 KB de redo.
+	Con el índice en VISIBLE: 10403 KB de redo.
+	Sin mantenerlo (UNUSABLE): 9008 KB de redo.
+Esto demuestra que hacer un índice INVISIBLE no evita que se actualice al escribir (INSERT/UPDATE/DELETE), solo lo oculta al optimizador, mantenerlo supone 1,4 MB más de redo (alrededor de un 15 %) tanto si está VISIBLE como INVISIBLE. Como consecuencia práctica, ponerlo INVISIBLE sirve como marcha atrás rápida en los planes, pero no ahorra el coste de escritura, lo que significa que para evitar ese mantenimiento hay que eliminarlo.
+- Evidencia:
+	docs/bitacora/lab7/evidencia/casos/20261206T211216Z_C14_observar.txt
 
 ## Parte F · C17 · INC-604 con AWR, ASH y ADDM
 1. SLI y SLO; p95 antes y después; instantáneas AWR que usaste.
+El SLI es la latencia p95 de la búsqueda por código postal registrada en la telemetría web (T6.APP_LOG), frente a un SLO fijado por debajo de 20 ms. En la versión V1 el p95 era de 71 ms (incumpliendo el SLO) y tras el cambio bajó a 1,14 ms (cumpliendo el SLO). Para medir la carga V1 utilicé las instantáneas AWR 75 (21:32:12) a 76 (21:34:13), y para validar V2 usé las dos instantáneas generadas durante la repetición de la carga.
+- Evidencia:
+	docs/bitacora/lab7/evidencia/casos/20261206T213438Z_C17_entender.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T214040Z_C17_validar.txt
+
 2. ¿Qué dijeron ASH, AWR y ADDM, y qué no podían decirte? ¿Cuál fue el ÚNICO cambio?
+ASH mostró que casi toda la actividad se concentraba en el SQL 0dbx7196jdajy en ON CPU (245 muestras). AWR confirmó que era el SQL con más tiempo del intervalo (4 533 ejecuciones, 257 s y 5 125 lecturas lógicas por ejecución, llamado desde el bucle PL/SQL 4hyvggxmf6usw). ADDM cuantificó el impacto sobre un DB time de 315 s y AAS de 2,58: el SQL representaba el 96,3 % de la actividad y sugería ejecutar SQL Tuning Advisor. Sin embargo, ninguna de estas tres herramientas muestra la causa raíz en el código de la aplicación ni por qué falla el acceso: eso lo reveló el plan de ejecución real con filter(TO_NUMBER("CODIGO_POSTAL")=:B1) por conversión implícita, motivo por el que la recomendación de ADDM no ataca el origen. El único cambio aplicado fue desplegar la V2 usando el tipo VARCHAR2 (sin tocar índices, estadísticas ni hints).
+- Evidencia:
+	docs/bitacora/lab7/evidencia/casos/20261206T213613Z_C17_diagnosticar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T213749Z_C17_solucionar.txt
 
 ## Parte F · C18 · SQL Plan Management
 1. PLAN_HASH_VALUE y lecturas del lunes, del martes y con la línea base.
-2. ¿Qué hizo la evolución con el plan nuevo y por qué? ¿Qué queda pendiente para que no vuelva a pasar?
+En el SQL_ID 8hn59jfgw00y7, el lunes (con histograma) el plan 1767728868 hacía un INDEX RANGE SCAN de IX_T6_PED_ESTADO con 194 lecturas por ejecución. El martes (sin histograma) pasó al plan 2571571058 (TABLE ACCESS FULL) y subió a 5 227 lecturas. Al cargar la línea base SQL_PLAN_0a27u7nan424ba00b9863 desde AWR (instantáneas 79 → 80) con ORIGIN = MANUAL-LOAD-FROM-AWR y ACCEPTED = YES, volvió al plan 1767728868 con 190 lecturas por ejecución.
+- Evidencia:
+	docs/bitacora/lab7/evidencia/casos/20261206T214917Z_C18_entender.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T215120Z_C18_solucionar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T215126Z_C18_validar.txt
 
+2. ¿Qué hizo la evolución con el plan nuevo y por qué? ¿Qué queda pendiente para que no vuelva a pasar?
+El optimizador capturó el plan nuevo (...b95a18d93) vía AUTO-CAPTURE con ACC = NO, y la evolución lo descartó (failed the benefit criterion) al comprobar que rendía un 11,6 % peor que la línea base (0.11610 times worse), dejando el plan sin aceptar. Para evitar que vuelva a ocurrir en futuras recogidas, falta cambiar la preferencia METHOD_OPT = FOR ALL COLUMNS SIZE 1 de PEDIDO aplicando el ciclo de C13 / runbook RB-2.
+- Evidencia:
+	docs/bitacora/lab7/evidencia/casos/20261206T214839Z_C18_provocar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T215230Z_C18_observar.txt
+  
 ## Parte G · Incidente 1 · INC-6NN
 - **Síntoma (con números):**
 - **Playbook y pasos seguidos (herramientas y vistas):**
