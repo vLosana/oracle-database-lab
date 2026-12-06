@@ -1,0 +1,10 @@
+== EVIDENCIA alumno=E042 hora=2026-11-25T18:39:50Z origen=08-guardia-incidente1
+== EVIDENCIA contenedor=9fed918b8b34 dbid=1509902213 arranque=2026-11-25T18:08:26 scn=8692765
+
++----------------------------------------------------------------------------+
+| TICKET INC-601 · prioridad ALTA · 18:39 UTC                                |
+| Secretaría (Ana García): «Al guardar la ficha del alumno 101 la pantalla   |
+| se queda colgada. Ya he reiniciado mi ordenador dos veces».                |
+| Base afectada: FREEPDB1 (Academia).                                        |
++----------------------------------------------------------------------------+
+

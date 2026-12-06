@@ -1,0 +1,9 @@
+== EVIDENCIA alumno=E042 hora=2026-11-25T18:44:50Z origen=08-inc1-intervencion
+== EVIDENCIA contenedor=9fed918b8b34 dbid=1509902213 arranque=2026-11-25T18:08:26 scn=8693581
+ALTER SYSTEM KILL SESSION '216,46551' IMMEDIATE
+*
+ERROR at line 1:
+ORA-00031: session marked for kill
+Help: https://docs.oracle.com/error-help/db/ora-00031/
+
+
