@@ -54,7 +54,15 @@ El informe completo necesitaba entre 48 y 63.7MB de área para ordenar el milló
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
+El predicado es filter(TO_NUMBER("CODIGO_POSTAL")=:B1). Sale porque la columna CODIGO_POSTAL es de tipo VARCHAR2, pero la aplicación en V1 le pasa el parámetro como NUMBER (en Peeked Binds se ve :B1 (NUMBER): 30038). Con tipos distintos, Oracle aplica la conversión implícita TO_NUMBER sobre la columna de cada fila para poder compararlas, lo que impide usar el índice IX_T6_PED_CP y obliga a hacer un TABLE ACCESS FULL. 
+- Evidencia: docs/bitacora/lab7/evidencia/casos/20261206T192922Z_C07_diagnosticar.txt
+
 2. Lecturas y p95 de V1 y V2. ¿Por qué EXPLAIN PLAN no lo vio?
+En V1 hacía 5 227 lecturas por búsqueda con un p95 de 52,6 ms, mientras que en V2 baja a 95 lecturas (55 veces menos) y un p95 de 0,7 ms. EXPLAIN PLAN no lo vio porque no ejecuta realmente la consulta ni mira el tipo real de la variable enlazada, la trató por defecto como texto y predijo el plan 2982358210 (INDEX RANGE SCAN), que es el que luego se ejecuta en V2, pero no el 2571571058, que es el que ocurría en V1.
+- Evidencia: 
+	docs/bitacora/lab7/evidencia/casos/20261206T193147Z_C07_validar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T192917Z_C07_entender.txt
+  
 
 ## Parte D · C08 · E-Rows frente a A-Rows
 1. Estimación y filas reales antes y después del grupo de columnas. ¿En qué línea del plan se separan por primera vez?
