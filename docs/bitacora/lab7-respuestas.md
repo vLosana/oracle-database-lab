@@ -171,15 +171,23 @@ EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'CESTA', no_invalidate => FALSE)
 Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261206T232756Z_INC-605_verificar.txt.
 - **Prevención (qué evitaría que se repita):** El proceso de carga debe recoger las estadísticas de CESTA al terminar, siguiendo RB-2, sin depender únicamente de la tarea automática nocturna. Las dejé desbloqueadas para permitir que el propio proceso de carga pueda actualizarlas.
 
-## Parte G · Incidente 2 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+## Parte G · Incidente 2 · INC-606
+- **Síntoma (con números):** La búsqueda por código postal volvió a ir lenta y desarrollo indicaba que seguía utilizando la V2. Esta versión realizaba 5 266 lecturas por búsqueda y no utilizaba el índice IX_T6_PED_CP. 
+Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261207T001841Z_INC-606_verificar.txt.
+- **Playbook y pasos seguidos (herramientas y vistas):** Seguí PB-2 y RB-3. Consulté el ticket con incidente INC-606 pistas, comprobé el resultado con incidente INC-606 verificar y revisé con t6 top 5 gets t6_cp, t6 plan 53mx77snb43uw y t6 indices PEDIDO. En DBA_INDEXES, columna STATUS, comprobé que el índice estaba en UNUSABLE. El plan mostraba una variable VARCHAR2 y no tenía TO_NUMBER, pero realizaba un TABLE ACCESS FULL. En AWR encontré el plan utilizado el día anterior, con 96 lecturas y el mismo SQL_ID.
+Evidencias: 
+	docs/bitacora/lab7/evidencia/herramientas/20261207T001916Z_t6-plan.txt y 	docs/bitacora/lab7/evidencia/herramientas/20261207T001934Z_t6-indices.txt. 
+- **Causa raíz:** El índice IX_T6_PED_CP estaba en estado UNUSABLE. Al estar así, no se mantiene y el optimizador lo ignora, por lo que la consulta termina recorriendo toda la tabla aunque el código de la búsqueda sea correcto.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** Reconstruí el índice con REBUILD ONLINE para recuperar su funcionamiento sin bloquear las escrituras sobre PEDIDO durante el proceso. No bastaba con hacerlo visible, ya que el índice ya lo era. Tampoco era necesario eliminarlo y crearlo de nuevo ni añadir otro índice igual.
+```sql
+ALTER INDEX t6.ix_t6_ped_cp REBUILD ONLINE;
+```
+- **Verificación (archivo de evidencia con todo OK):** El índice volvió a estar VALID y VISIBLE, y la V2 pasó a utilizarlo. Las lecturas bajaron de 5 266 a 95 por búsqueda. 
+Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261207T002219Z_INC-606_verificar.txt.
 
-## Parte G · Incidente 3 · INC-6NN
+- **Prevención (qué evitaría que se repita):** Los procesos que puedan dejar índices en estado UNUSABLE, como las cargas masivas, deben reconstruirlos al terminar siguiendo RB-3. También conviene revisar DBA_INDEXES después de cada mantenimiento para detectar índices con STATUS = 'UNUSABLE', ya que este problema no provoca necesariamente un error, sino una pérdida de rendimiento.
+
+## Parte G · Incidente 3 · INC-612
 - **Síntoma (con números):**
 - **Playbook y pasos seguidos (herramientas y vistas):**
 - **Causa raíz:**
