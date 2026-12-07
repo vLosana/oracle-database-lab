@@ -39,7 +39,7 @@ Con CURSOR_SHARING = FORCE 190ms en total, siendo 0.038ms/ficha y 28 hard parses
 FORCE es solo un parche temporal, sustituye todos los literales a ciegas por variables bind internas, incluso los que el optimizador necesita conocer para calcular buenos planes. En V$SQL los literales se detectan porque aparecen cientos o miles de SQL_ID distintos con una sola ejecución en cada uno, en mi caso 1 760 SQL_ID, pero todos comparten la misma firma (FORCE_MATCHING_SIGNATURE)
 - Evidencia: 
 	docs/bitacora/lab7/evidencia/casos/20261206T183631Z_C03_diagnosticar.txt
-	docs/bitacora/lab7/evidencia/casos/20261206T184044Z_C03_observar.0
+	docs/bitacora/lab7/evidencia/casos/20261206T184044Z_C03_observar.txt
 
 ## Parte C · C04 · El informe que se desborda a TEMP
 1. Bloques de TEMP, tipo de pasada y tiempo del informe antes y después. ¿Qué hacía el disparador de logon?
@@ -97,7 +97,7 @@ Pendientes: Puse PUBLISH = FALSE y recogí estadísticas para que quedaran guard
 Probar: Activé optimizer_use_pending_statistics = TRUE solo en mi sesión y generé un EXPLAIN PLAN, viendo en PLAN_TABLE que la estimación ya clavaba las 185277 filas reales sin afectar al resto de usuarios.
 Publicar: Ejecuté PUBLISH_PENDING_STATS y volví a poner PUBLISH = TRUE, verificando en DBA_TAB_COL_STATISTICS que aparecía el histograma FREQUENCY en ESTADO, que DBA_TAB_PENDING_STATS quedaba vacío y en DBA_TAB_STATISTICS que STALE = NO.
 Restaurar: Revertí el cambio con RESTORE_TABLE_STATS a 60 s antes, revisé DBA_TAB_STATS_HISTORY —donde salen las 3 recogidas y la retención de 31 días— y confirmé en DBA_TAB_COL_STATISTICS que el histograma de ESTADO volvía a NONE.
-Bloquear: Fijé las estadísticas con LOCK_TABLE_STATS y lo comprobé con DBA_TAB_STATISTICS (STATT_TYPE_LOCKED / STATTYPE_LOCKED = ALL), asegurando que nuevas recogidas no las sobrescribieran.
+Bloquear: Fijé las estadísticas con LOCK_TABLE_STATS y lo comprobé con DBA_TAB_STATISTICS, asegurando que nuevas recogidas no las sobrescribieran.
 - Evidencias:
 	docs/bitacora/lab7/evidencia/casos/20261206T204309Z_C13_solucionar.txt
 	docs/bitacora/lab7/evidencia/casos/20261206T204314Z_C13_validar.txt
@@ -116,7 +116,7 @@ La clave no es aplicar ninguna a ciegas, sino actuar con criterio: si las estad�
 1. Lecturas por apertura del panel antes y después. ¿Cómo probaste el índice sin que lo viera nadie más?
 La lectura de antes era 5 266 lecturas lógicas (con TABLE ACCESS FULL) en un tiempo de 16,9 ms; una vez creado el índice compuesto IX_T6_C14_PEND en (estado, canal, fecha_pedido), bajan a 118 lecturas por apertura (45 veces menos que antes, pasando de 16,9 ms a 0,26 ms).
 Para ello se creó el índice directamente como INVISIBLE (VALID), comprobando con un EXPLAIN PLAN normal que el optimizador seguía haciendo TABLE ACCESS FULL para el resto de sesiones; luego se activó optimizer_use_invisible_indexes = TRUE únicamente a nivel de sesión, verificando que el plan cambiaba a INDEX RANGE SCAN usando las tres columnas como predicado de acceso antes de pasarlo a VISIBLE.
-- Evidencias para poner al final de la 1:
+- Evidencias:
 	docs/bitacora/lab7/evidencia/casos/20261206T211115Z_C14_solucionar.txt
 	docs/bitacora/lab7/evidencia/casos/20261206T211202Z_C14_validar.txt
 
@@ -176,7 +176,8 @@ Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261206T232756Z_INC-605_veri
 Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261207T001841Z_INC-606_verificar.txt.
 - **Playbook y pasos seguidos (herramientas y vistas):** Seguí PB-2 y RB-3. Consulté el ticket con incidente INC-606 pistas, comprobé el resultado con incidente INC-606 verificar y revisé con t6 top 5 gets t6_cp, t6 plan 53mx77snb43uw y t6 indices PEDIDO. En DBA_INDEXES, columna STATUS, comprobé que el índice estaba en UNUSABLE. El plan mostraba una variable VARCHAR2 y no tenía TO_NUMBER, pero realizaba un TABLE ACCESS FULL. En AWR encontré el plan utilizado el día anterior, con 96 lecturas y el mismo SQL_ID.
 Evidencias: 
-	docs/bitacora/lab7/evidencia/herramientas/20261207T001916Z_t6-plan.txt y 	docs/bitacora/lab7/evidencia/herramientas/20261207T001934Z_t6-indices.txt. 
+	docs/bitacora/lab7/evidencia/herramientas/20261207T002033Z_t6-plan.txt
+	docs/bitacora/lab7/evidencia/herramientas/20261207T001934Z_t6-indices.txt.
 - **Causa raíz:** El índice IX_T6_PED_CP estaba en estado UNUSABLE. Al estar así, no se mantiene y el optimizador lo ignora, por lo que la consulta termina recorriendo toda la tabla aunque el código de la búsqueda sea correcto.
 - **Arreglo aplicado (órdenes exactas) y por qué ese:** Reconstruí el índice con REBUILD ONLINE para recuperar su funcionamiento sin bloquear las escrituras sobre PEDIDO durante el proceso. No bastaba con hacerlo visible, ya que el índice ya lo era. Tampoco era necesario eliminarlo y crearlo de nuevo ni añadir otro índice igual.
 ```sql
@@ -188,13 +189,32 @@ Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261207T002219Z_INC-606_veri
 - **Prevención (qué evitaría que se repita):** Los procesos que puedan dejar índices en estado UNUSABLE, como las cargas masivas, deben reconstruirlos al terminar siguiendo RB-3. También conviene revisar DBA_INDEXES después de cada mantenimiento para detectar índices con STATUS = 'UNUSABLE', ya que este problema no provoca necesariamente un error, sino una pérdida de rendimiento.
 
 ## Parte G · Incidente 3 · INC-612
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+- **Síntoma (con números):** La recuperación de contraseña tardaba y aumentaba el uso de CPU. La búsqueda por correo recorría toda la tabla CLIENTE y realizaba 1 426 lecturas para devolver una sola fila.
+Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261207T005533Z_INC-612_verificar.txt.
+- **Playbook y pasos seguidos (herramientas y vistas):** Seguí PB-5 y RB-3. Consulté el ticket con incidente INC-612 pistas, comprobé el resultado con incidente INC-612 verificar y revisé el consumo, los planes y los índices con t6 top 5 cpu t6_inc612, t6 plan 9wzg5rx9mxf6a y t6 indices CLIENTE. El plan mostraba TABLE ACCESS FULL con filter(UPPER("EMAIL")=...). En CLIENTE solo quedaban los índices de CIUDAD, EMAIL y la clave primaria. 
+Evidencias: 
+	docs/bitacora/lab7/evidencia/herramientas/20261207T005941Z_t6-top.txt, 	docs/bitacora/lab7/evidencia/herramientas/20261207T010025Z_t6-plan.txt y 	docs/bitacora/lab7/evidencia/herramientas/20261207T005613Z_t6-indices.txt.
+- **Causa raíz:** Se había borrado el índice basado en función sobre UPPER(EMAIL). El índice normal sobre EMAIL no servía para esta consulta porque la aplicación aplica UPPER() al correo, por lo que el optimizador terminaba recorriendo toda la tabla.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** Creé un índice basado en función sobre UPPER(EMAIL) y lo dejé invisible mientras recogía sus estadísticas y comprobaba el plan en mi sesión. Después desactivé el uso de índices invisibles en mi sesión y publiqué el índice. Elegí este tipo porque la búsqueda utiliza UPPER() y lo mantuve invisible durante las pruebas para evitar cambios de plan en otras consultas.
+```sql
+CREATE INDEX t6.ix_t6_cli_email_up ON t6.cliente (UPPER(email)) INVISIBLE ONLINE TABLESPACE tbs_t6;
+EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'CLIENTE', method_opt => 'FOR ALL HIDDEN COLUMNS SIZE 1', no_invalidate => FALSE)
+ALTER SESSION SET optimizer_use_invisible_indexes = TRUE;
+SELECT MAX(id_cliente) FROM t6.cliente WHERE UPPER(email) = UPPER('Cliente35062@TiendaSur.es');
+SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR());
+ALTER SESSION SET optimizer_use_invisible_indexes = FALSE;
+ALTER INDEX t6.ix_t6_cli_email_up VISIBLE;
+```
+- **Verificación (archivo de evidencia con todo OK):** El índice basado en función volvió a estar VALID y VISIBLE, y la búsqueda pasó a utilizarlo. Las lecturas bajaron de 1 426 a 28, por debajo del límite de 500. Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261207T011503Z_INC-612_verificar.txt. También comprobé el estado del índice con docs/bitacora/lab7/evidencia/herramientas/20261207T011502Z_t6-indices.txt.
+- **Prevención (qué evitaría que se repita):** Antes de eliminar un índice, conviene dejarlo como INVISIBLE durante un tiempo y revisar DBA_INDEX_USAGE durante varias semanas para comprobar que realmente no se utiliza. Así se evita borrar índices que pueden ser importantes para funciones que se usan con poca frecuencia, como la recuperación de contraseñas. Seguiría el procedimiento de retirada de RB-3.
+
 
 ## Parte H · Reflexión
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.
+Considero que C01 fue el cambio que consiguió una mejor relación entre mejora y riesgo. La latencia p95 bajó de **968 a 140 ms**, unas 7 veces menos, manteniendo prácticamente el mismo throughput y beneficiando al conjunto de la aplicación durante los periodos de mayor carga. Además, bastó con ajustar un parámetro del pool de conexiones, sin modificar la base de datos ni añadir costes, y era fácil volver a la configuración anterior si hubiera surgido algún problema. Aunque C14 consiguió una reducción mayor en su panel, implicaba un 15 % más de redo en cada escritura de PEDIDO. Por eso, doy más importancia al alcance de la mejora y al bajo impacto de C01.
+- Evidencias:
+	docs/bitacora/lab7/evidencia/casos/20261206T180853Z_C01_validar.txt
+	docs/bitacora/lab7/evidencia/casos/20261206T211216Z_C14_observar.txt
+
 2. Un caso no evaluable (sin ★) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
+
