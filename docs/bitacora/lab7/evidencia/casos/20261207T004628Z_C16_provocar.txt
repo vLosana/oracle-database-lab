@@ -1,0 +1,21 @@
+== EVIDENCIA alumno=E042 hora=2026-12-07T00:46:28Z origen=t6/C16_provocar
+== EVIDENCIA contenedor=9fed918b8b34 dbid=1509902213 arranque=2026-12-06T16:34:34 scn=9853969
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF SERVEROUTPUT OFF
+
+PL/SQL procedure successfully completed.
+
+== 50 clientes piden recuperar la contraseña (escriben el correo como les sale) ==
+
+PL/SQL procedure successfully completed.
+
+RESULTADO
+--------------------------------------------------------------------------------------------------------------
+Búsquedas: 50 · 13.76 ms y 1428 lecturas lógicas cada una
+
+1 row selected.
+
