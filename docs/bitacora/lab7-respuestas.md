@@ -156,13 +156,20 @@ El optimizador capturó el plan nuevo (...b95a18d93) vía AUTO-CAPTURE con ACC =
 	docs/bitacora/lab7/evidencia/casos/20261206T214839Z_C18_provocar.txt
 	docs/bitacora/lab7/evidencia/casos/20261206T215230Z_C18_observar.txt
   
-## Parte G · Incidente 1 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+## Parte G · Incidente 1 · INC-605
+- **Síntoma (con números):** El informe de cestas abandonadas tardaba más desde la carga de anoche. Las estadísticas indicaban 100 filas en CESTA, cuando realmente había 192 100. Además, el informe no utilizaba HASH JOIN.
+Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261206T224516Z_INC-605_verificar.txt.
+- **Playbook y pasos seguidos (herramientas y vistas):** Seguí PB-3 y RB-2. Consulté el ticket con incidente INC-605 pistas, las estadísticas con t6 estad CESTA y el resultado inicial con incidente INC-605 verificar. Comprobé que había 192 000 inserts desde la última recogida, con STALE = YES y LOCKED = ALL. 
+Evidencia: docs/bitacora/lab7/evidencia/herramientas/20261206T224442Z_t6-estad.txt.
+- **Causa raíz:** Las estadísticas de CESTA estaban bloqueadas y seguían reflejando las 100 filas de la última recogida, aunque después se habían insertado 192 000 más. La tarea automática nocturna se salta las tablas bloqueadas sin avisar, por lo que el optimizador seguía utilizando datos antiguos y elegía NESTED LOOPS en lugar de HASH JOIN.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** Primero desbloqueé las estadísticas y después las recogí de nuevo. Actué solo sobre CESTA porque era la tabla que había cambiado. Utilicé no_invalidate => FALSE para que los cursores afectados dejaran de utilizar el plan anterior. Las órdenes fueron:
+```sql
+EXEC DBMS_STATS.UNLOCK_TABLE_STATS('T6', 'CESTA')
+EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'CESTA', no_invalidate => FALSE)
+```
+- **Verificación (archivo de evidencia con todo OK):** La verificación confirmó que las estadísticas reflejaban las 192 100 filas reales, que el informe utilizaba HASH JOIN y que las estadísticas estaban desbloqueadas. 
+Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261206T232756Z_INC-605_verificar.txt.
+- **Prevención (qué evitaría que se repita):** El proceso de carga debe recoger las estadísticas de CESTA al terminar, siguiendo RB-2, sin depender únicamente de la tarea automática nocturna. Las dejé desbloqueadas para permitir que el propio proceso de carga pueda actualizarlas.
 
 ## Parte G · Incidente 2 · INC-6NN
 - **Síntoma (con números):**
