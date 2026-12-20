@@ -188,9 +188,9 @@ Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T212843Z_C05_entender.txt
    bloques, que son 44,1 MB, más de 4 veces lo que había. El undo de una transacción activa no se puede reutilizar hasta que
    termina, así que tiene que caber entero: el tamaño mínimo del undo es el de la transacción más grande que vayas a lanzar.
 
-   Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T214332Z_C06_provocar.txt`,
-   `docs/bitacora/lab8/evidencia/casos/20261220T214339Z_C06_entender.txt`,
-   `docs/bitacora/lab8/evidencia/casos/20261220T214345Z_C06_diagnosticar.txt` y
+   Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T214332Z_C06_provocar.txt`
+   `docs/bitacora/lab8/evidencia/casos/20261220T214339Z_C06_entender.txt`
+   `docs/bitacora/lab8/evidencia/casos/20261220T214345Z_C06_diagnosticar.txt`
    `docs/bitacora/lab8/evidencia/casos/20261220T214550Z_C06_validar.txt`
 
 2. ¿Qué pasaría con la atomicidad si partieras la carga en lotes con COMMIT? ¿Cuándo lo aceptarías?
@@ -202,33 +202,96 @@ Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T212843Z_C05_entender.txt
    (allí con COMMIT cada 1000 filas). Solo lo aceptaría si la carga se puede reanudar o repetir sin problema y la lanzo en
    una ventana sin informes, sin nadie leyendo mucho rato a la vez.
 
-   Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T214339Z_C06_entender.txt`,
-   `docs/bitacora/lab8/evidencia/casos/20261220T214601Z_C06_observar.txt` y
+   Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T214339Z_C06_entender.txt`
+   `docs/bitacora/lab8/evidencia/casos/20261220T214601Z_C06_observar.txt`
    `docs/bitacora/lab8/evidencia/casos/20261220T212843Z_C05_entender.txt`
 
 ## Parte C · C12 · Recuperación de la instancia
 1. ¿Qué valores tenían las cuentas 1 y 2 tras la caída y por qué una sobrevive y la otra no? Copia las líneas del alert log que lo prueban.
+
+Antes de la caída, la cuenta 1 tenía 1111 con COMMIT y la cuenta 2 tenía 2222 sin confirmar. 
+Después del arranque quedaron 1111 y 1000. La 1 sobrevive porque el COMMIT no termina hasta que LGWR escribe su redo en el redo log en disco, así que el cambio ya era durable aunque el bloque todavía no estuviera en el datafile. La 2 se pierde porque su transacción estaba pendiente: en la recuperación Oracle la deshace entera y vuelve a 1000 (atomicidad). En el alert log de solucionar se ve:
+
+```
+Crash Recovery excluding pdb 2 which was cleanly closed
+Started redo application
+Completed redo application of 35.74MB
+Completed crash recovery
+```
+
+Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T214936Z_C12_provocar.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T215114Z_C12_solucionar.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T215129Z_C12_validar.txt`
+
 2. ¿Qué parte hace el roll forward (redo) y qué parte el rollback (undo)? ¿Por qué no hubo que restaurar nada?
+
+El roll forward lo hace SMON al arrancar, con el redo en línea: rehace todo desde el último checkpoint, también lo que no estaba confirmado (aquí 35,74 MB de redo). Así los ficheros quedan como estaban justo al caer y la base ya se puede abrir (7,0 s). Después viene el rollback, que usa el undo (que también se ha rehecho con el redo) para deshacer lo pendiente, como el 2222 de la cuenta 2. No hubo que restaurar nada porque lo que se cayó fue la instancia, la memoria y los procesos, no los ficheros: estaban intactos y bastó con un STARTUP. Restaurar es para la recuperación del medio (Tema 9).
+
+Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T215114Z_C12_solucionar.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T215218Z_C12_observar.txt`
 
 ## Parte C · C15 · Flashback, undo temporal y cambio de undo
 1. SCN anotado, filas de la cuenta 77 antes del borrado, después y recuperadas con AS OF SCN. ¿Hasta cuándo habrías podido recuperarlas?
+
+Anoté el SCN 14058842 cuando la cuenta 77 tenía 20 movimientos. Después del borrado se quedó en 0, pero con AS OF SCN la consulta seguía viendo los 20, y con el INSERT ... SELECT ... AS OF SCN volvieron las 20 filas (20 rows created, y 20 en validar), eso sí, con id_mov nuevos porque es IDENTITY. Se podían recuperar mientras siguiera existiendo el undo necesario para reconstruirlas: en teoría unos 900 s por UNDO_RETENTION, pero es un objetivo, no una garantía, así que si el undo se reutiliza antes, el AS OF SCN falla con ORA-01555.
+
+Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T220233Z_C15_provocar.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T220334Z_C15_entender.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T220409Z_C15_diagnosticar.txt` (bloque 1)
+  `docs/bitacora/lab8/evidencia/casos/20261220T220616Z_C15_solucionar.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T220703Z_C15_validar.txt`
+
 2. Redo generado por la carga en la tabla temporal con TEMP_UNDO_ENABLED = FALSE y = TRUE. Al cambiar UNDO_TABLESPACE, ¿qué estado tenían los segmentos del undo antiguo y del nuevo?
 
-## Parte D · Incidente 1 · INC-8NN
-- **Síntoma (con números):**
-- **Pasos del PB-8 seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+Con TEMP_UNDO_ENABLED = FALSE la carga en la tabla temporal generó 124776 bytes de redo, y con TRUE solo 280. Con TRUE el undo de la tabla temporal va al tablespace TEMP, que no genera redo; con FALSE va al undo normal, y ese undo sí lleva redo.
+Al cambiar UNDO_TABLESPACE, los 10 segmentos de UNDOTBS1 quedaron OFFLINE y los 10 de UNDO_L8B ONLINE, porque solo puede haber un undo activo por PDB. El antiguo pasó directamente a OFFLINE porque no tenía transacciones abiertas; si las hubiera tenido, se habría quedado en PENDING OFFLINE hasta que acabasen. Por eso el DROP de solucionar se reintenta hasta 20 veces cada 3 s.
 
-## Parte D · Incidente 2 · INC-8NN
-- **Síntoma (con números):**
+Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T220409Z_C15_diagnosticar.txt` (bloques 2 y 3)
+  `docs/bitacora/lab8/evidencia/casos/20261220T220616Z_C15_solucionar.txt`
+
+
+## Parte D · Incidente 1 · INC-807
+- **Síntoma (con números):** el script de mantenimiento `/tmp/t8/mantenimiento_807.sql` falla siempre en el `ALTER TABLE` con `ORA-00054: Failed to acquire a lock (Type: "TM", Name: "DML"...)`, o sea, un bloqueo de tipo TM. Por eso `U8.PAGO_PENDIENTE.ESTADO` se queda en `VARCHAR2(10)`, cuando lo que se pedía era `VARCHAR2(14)`. La verificación de antes da 2 FALLO: la longitud sale '10' en vez de '14', y hay 1 sesión con `PAGO_PENDIENTE` bloqueada cuando tendría que haber 0.
 - **Pasos del PB-8 seguidos (herramientas y vistas):**
-- **Causa raíz:**
+  - Paso 0 (triaje): como el error es ORA-00054, voy por la rama C (bloqueos).
+  - Lanzo el script tal cual como U8 y me leo el error entero.
+  - `t8 locks PAGO_PENDIENTE`: la sesión 64 tiene un TX en modo X (6) y un TM en modo RX (3) sobre la tabla, o sea, una transacción con DML sin confirmar.
+  - `V$SESSION` (`WHERE module = 'INC-807'`, como SYSDBA en FREEPDB1): SID 64, SERIAL# 38031, `STATUS = INACTIVE` y `LAST_CALL_ET = 734` s, que son unos 12 min sin hacer nada.
+  - C.4 (¿cortar o esperar a que confirme?): elijo la A, cortar la sesión.
+- **Causa raíz:** una sesión de cobro de la pasarela (U8 · INC-807 · cobro) abrió una transacción sobre `PAGO_PENDIENTE` y se quedó ahí abandonada, sin COMMIT ni ROLLBACK. Mientras siga abierta, mantiene el TM RX (3). El `ALTER TABLE ... MODIFY` necesita la tabla en exclusiva (TM X, 6), y como `DDL_LOCK_TIMEOUT = 0` el DDL no espera nada: pide el bloqueo en NOWAIT y falla al momento.
 - **Arreglo aplicado (órdenes exactas) y por qué ese:**
+  - `t8 matar 64` → termina la sesión 64,38031 y su transacción se deshace.
+  - `docker exec -i oralab-26ai sqlplus -s 'u8/"<PWD_DEMO>"@//localhost:1521/freepdb1'` con:
+    - `ALTER SESSION SET ddl_lock_timeout = 30;`
+    - `@/tmp/t8/mantenimiento_807.sql` → `Table altered.`
+  - Por qué: la sesión llevaba 734 s INACTIVE, así que ni estaba trabajando ni iba a confirmar. Si solo subo `ddl_lock_timeout`, el DDL se come los 30 s igualmente y vuelve a fallar, así que cortarla es la única forma de soltar el bloqueo. Aun así hace falta el `ddl_lock_timeout = 30`: la pasarela no para nunca, y entre el kill y el ALTER se pueden colar cobros nuevos y cortos que vuelvan a coger el TM. Con 30 s, el DDL espera a que terminen en vez de fallar a la primera.
 - **Verificación (archivo de evidencia con todo OK):**
+  - Antes: `docs/bitacora/lab8/evidencia/incidentes/20261220T221908Z_INC-807_verificar.txt` (2 FALLO).
+  - Después: `docs/bitacora/lab8/evidencia/incidentes/20261220T223146Z_INC-807_verificar.txt` (3 OK: incidente roto para E042, ESTADO en VARCHAR2(14) y 0 sesiones con PAGO_PENDIENTE bloqueada).
 - **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+  - Poner `ALTER SESSION SET ddl_lock_timeout = <N>` al principio de todos los scripts de mantenimiento, para que el DDL espere un rato razonable en vez de fallar en NOWAIT (Tema 8, 8.3.2).
+  - Configurar `MAX_IDLE_BLOCKER_TIME` (en minutos) para que Oracle corte él solo las sesiones que llevan un tiempo inactivas bloqueando a otras.
+  - Precio: cortar una sesión deshace su cobro, y la pasarela tiene que reintentarlo. Además, el mantenimiento puede tardar hasta N s más esperando a los bloqueos.
+
+## Parte D · Incidente 2 · INC-804
+- **Síntoma (con números):** después de «optimizar» el undo de la PDB, los informes de cierre (que duran hasta 22 min, o sea 1320 s) fallan a los 20,3 s, tras devolver 1 fila, con `ORA-01555: snapshot too old: rollback segment number 12 with name "_SYSSMU12_3441847504$" too small`. Pasa justo mientras los lotes están escribiendo. La verificación de antes da 3 FALLO: el informe falla con ORA-01555, `UNDO_RETENTION = 300` s frente a los 1320 s del informe, y el undo no puede crecer (AUTOEXTENSIBLE '0' cuando se esperaba '1').
+- **Pasos del PB-8 seguidos (herramientas y vistas):**
+  - Paso 0 (triaje): como el error es ORA-01555, voy por la rama E (undo).
+  - `t8 undo`: el tablespace `UNDO_L8` es de 10 MB con AUTOEXTENSIBLE = NO (`DBA_DATA_FILES`), `UNDO_RETENTION` = 300 s, la retención ajustada (`TUNED_UNDORETENTION` en `V$UNDOSTAT`) es de solo 24 s y el contador de ORA-01555 está en 1.
+- **Causa raíz:** el undo de la PDB es pequeño (10 MB) y fijo, y encima `UNDO_RETENTION` (300 s) se queda muy por debajo del informe más largo (1320 s). Con un tablespace de tamaño fijo, Oracle ajusta la retención a lo que cabe (aquí solo 24 s) y los lotes reutilizan el undo enseguida. Cuando el informe tiene que reconstruir un bloque tal como estaba en su SCN de inicio, ese undo ya está machacado y salta el ORA-01555.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:**
+  - Como SYSDBA, dentro de FREEPDB1 (los dos `ALTER DATABASE DATAFILE` los lancé desde un bloque PL/SQL que recorre `DBA_DATA_FILES` para sacar el datafile de UNDO_L8):
+    - `ALTER DATABASE DATAFILE '<datafile de UNDO_L8>' RESIZE 200M;`
+    - `ALTER DATABASE DATAFILE '<datafile de UNDO_L8>' AUTOEXTEND ON NEXT 50M MAXSIZE 2G;`
+    - `ALTER SYSTEM SET undo_retention = 1800;`
+  - Por qué: hacen falta las dos cosas a la vez. Si solo subo la retención, con 10 MB fijos Oracle seguiría reutilizando el undo, porque la retención es un objetivo, no una garantía. Si solo dejo crecer el undo, el mínimo de retención se queda en 300 s, que sigue por debajo del informe. Con 1800 s (30 min) el mínimo cubre los 1320 s y me sobran 8 min de margen. Empiezo en 200 MB para que los lotes tengan sitio desde el principio y no haya que ampliar el fichero en plena carga, y el `MAXSIZE 2G` pone un techo para que un lote desbocado no me llene el disco. No uso `RETENTION GUARANTEE` porque, si el undo se llenara, Oracle no podría reutilizar el undo sin expirar, y entonces los que fallarían serían los lotes (los escritores, con ORA-30036) en vez del informe.
+- **Verificación (archivo de evidencia con todo OK):**
+  - Antes: `docs/bitacora/lab8/evidencia/incidentes/20261220T223321Z_INC-804_verificar.txt` (3 FALLO).
+  - Después: `docs/bitacora/lab8/evidencia/incidentes/20261220T223541Z_INC-804_verificar.txt` (4 OK: incidente roto, el informe termina sin ORA-01555, UNDO_RETENTION por encima de 1320 s y undo AUTOEXTENSIBLE).
+- **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+  - Dimensionar el undo con `V$UNDOSTAT`: tamaño ≈ `UNDO_RETENTION` × bloques de undo por segundo en el pico (`UNDOBLKS` / duración del intervalo) × `DB_BLOCK_SIZE`, y mirar `MAXQUERYLEN` para saber cuánto dura la consulta más larga.
+  - Mantener `UNDO_RETENTION` por encima del informe más largo y revisarla cuando los informes crezcan, en vez de reducir el undo a ciegas.
+  - Precio: más disco, porque el undo puede llegar a 2 GB. Y rechazo GUARANTEE porque le pasaría el fallo a los escritores.
 
 ## Parte E · Reflexión
 1. De los once casos ★, ¿cuál se parece más a algo que hayas visto en una aplicación real o en tus prácticas? ¿Qué harías distinto ahora?
