@@ -1,0 +1,6 @@
+== EVIDENCIA alumno=E042 hora=2026-12-20T22:19:08Z origen=t8/INC-807_verificar
+== EVIDENCIA contenedor=9fed918b8b34 dbid=1509902213 arranque=2026-12-20T21:51:07 scn=14062298
+== INC-807 · verificar · alumno E042 · semilla 42
+OK    Incidente INC-807 roto para E042 (semilla 42) el 2026-12-20 22:18 · ESTADO a VARCHAR2(14)
+FALLO PAGO_PENDIENTE.ESTADO ampliada a VARCHAR2(14): hay '10', se esperaba '14'
+FALLO sesiones con PAGO_PENDIENTE bloqueada: hay '1', se esperaba '0'
