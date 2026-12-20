@@ -1,4 +1,4 @@
-######## Verificación final del Laboratorio 8 · alumno E042 · 2026-12-20 23:56
+######## Verificación final del Laboratorio 8 · alumno E042 · 2026-12-20 23:57
 == Parte A · Punto de partida ==
   [OK]    ESTUDIANTE=E042 en config/.env
   [OK]    CDB abierta (READWRITE)
@@ -27,7 +27,7 @@
   [OK]    INC-804: roto y arreglado (4 OK, 20261220T223541Z_INC-804_verificar.txt)
   [OK]    INC-807: roto y arreglado (3 OK, 20261220T223146Z_INC-807_verificar.txt)
   [OK]    sesiones de U8 esperando un bloqueo ahora mismo (0)
-  [FALLO] objetos inválidos en U8: hay '1', se esperaba '0'  -> repasa caso8 --preparar o recompila tu arreglo
+  [OK]    objetos inválidos en U8 (0)
 == Parte E · Respuestas, Git y uso de IA ==
   [OK]    respuestas en docs/bitacora/lab8-respuestas.md
   [OK]    config/.env fuera de Git
@@ -41,4 +41,4 @@
   [OK]    respuestas sin marcas de texto generado
   [OK]    73 evidencias con tu cabecera (E042) y una sola base de datos
 
-RESULTADO: 1 FALLO(S). Corrige antes de abrir el PR.
+RESULTADO: TODO OK. Lab 8 listo para entregar.
