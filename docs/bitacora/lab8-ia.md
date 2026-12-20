@@ -18,19 +18,27 @@ CÓMO SE RELLENA (léelo y borra este comentario si quieres; el script de evalua
   dices para qué lo usaste y adjuntas aquí el código y el prompt LITERAL.
 -->
 
-No he usado IA.
 
 ## Entrada 1
-- **Herramienta:** 
+- **Herramienta:** Claude
 - **Prompt (literal, copiado tal cual):**
 ```text
-
+Tengo que realizar esta tarea del Laboratorio 8 de Administración de Basese de Datos (ABD), necesito saber qué hacer paso a paso, ahora bien, ten en cuenta que a la hora en la que escribo esto no he terminado en su totalidad el laboratorio 7, creo que es en parejas pero ni idea, puedes comprobar si tiene alguna parte en parejas o es individual?
 ```
-- **Código recibido (el fragmento, o la ruta del archivo donde está):**
-```sql
+- **Código recibido (el fragmento, o la ruta del archivo donde está):** no aplica
+- **Dónde lo usé (parte, script o pregunta):** Parte A (A.1 a A.4)
+- **Propósito (para qué lo necesitaba):** saber qué pasos seguir en la Parte A y aclarar si el laboratorio era en parejas (es individual)
+- **Qué hace (con mis palabras; línea a línea si es SQL corto):** No me dio código para copiar. Me orientó sobre los pasos de la Parte A y me confirmó que el laboratorio es individual, no en parejas.
+- **Evidencia de ejecución (archivo de docs/bitacora/lab8/evidencia con mi cabecera):** no aplica
 
+## Entrada 2
+- **Herramienta:** Claude
+- **Prompt (literal, copiado tal cual):**
+```text
+explicame mejor que hacer en la terminal 2 porque es la segunda vez que sale esto
 ```
-- **Dónde lo usé (parte, script o pregunta):** 
-- **Propósito (para qué lo necesitaba):** 
-- **Qué hace (con mis palabras; línea a línea si es SQL corto):** 
-- **Evidencia de ejecución (archivo de docs/bitacora/lab8/evidencia con mi cabecera):** 
+- **Código recibido (el fragmento, o la ruta del archivo donde está):** no aplica
+- **Dónde lo usé (parte, script o pregunta):** uso de la TERMINAL 2 al lanzar t8
+- **Propósito (para qué lo necesitaba):** entender por qué t8 fallaba en la TERMINAL 2 (estaba dentro de SQL*Plus)
+- **Qué hace (con mis palabras; línea a línea si es SQL corto):** No me dio código para copiar. Me explicó que la TERMINAL 1 lanza los casos y la TERMINAL 2 sirve para vigilar en directo lo que ocurre, sobre todo cuando una fase tarda y deja ocupada la primera. Hasta ahora casi no me había hecho falta, pero la necesitaré en la Parte C (C05 y C06).
+- **Evidencia de ejecución (archivo de docs/bitacora/lab8/evidencia con mi cabecera):** no aplica

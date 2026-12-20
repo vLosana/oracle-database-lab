@@ -1,0 +1,22 @@
+== EVIDENCIA alumno=E042 hora=2026-12-20T18:48:22Z origen=t8/C04_entender
+== EVIDENCIA contenedor=9fed918b8b34 dbid=1509902213 arranque=2026-12-20T15:26:20 scn=13018491
+
+==================== C04 · entender · tres ingresos de 100 a la vez ====================
+  0.4  I1  | SQL> EXEC DBMS_APPLICATION_INFO.SET_MODULE('L8-C04', 'ingreso 1')
+  0.4  I1  | PL/SQL procedure successfully completed.
+  0.4  I1  | SQL> EXEC l8_ingresar(400, 100)
+ -0.2  I2  | SQL> EXEC DBMS_APPLICATION_INFO.SET_MODULE('L8-C04', 'ingreso 2')
+ -0.2  I2  | PL/SQL procedure successfully completed.
+ -0.2  I2  | SQL> EXEC l8_ingresar(400, 100)
+  0.2  I3  | SQL> EXEC DBMS_APPLICATION_INFO.SET_MODULE('L8-C04', 'ingreso 3')
+  0.3  I3  | PL/SQL procedure successfully completed.
+  0.3  I3  | SQL> EXEC l8_ingresar(400, 100)
+  0.4  I1  | PL/SQL procedure successfully completed.
+  0.8  I2  | PL/SQL procedure successfully completed.
+  1.3  I3  | PL/SQL procedure successfully completed.
+  1.5  APP | SQL> SELECT id_cuenta, saldo, 1300 AS saldo_esperado FROM cuenta WHERE id_cuenta = 400;
+  1.5  APP |  ID_CUENTA      SALDO SALDO_ESPERADO
+  1.5  APP | ---------- ---------- --------------
+  1.6  APP |        400       1100           1300
+  1.6  APP | 1 row selected.
+  1.6       -- Ningún error, ninguna espera... y faltan ingresos: es una ACTUALIZACIÓN PERDIDA (lost update)
