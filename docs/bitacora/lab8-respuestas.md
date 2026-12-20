@@ -161,11 +161,50 @@ Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T195750Z_C14_diagnosticar
 
 ## Parte C · C05 · ORA-01555
 1. Tamaño del undo, AUTOEXTENSIBLE, UNDO_RETENTION y a qué segundo falló el informe. ¿Qué dicen MAXQUERYLEN y SSOLDERRCNT de V$UNDOSTAT?
+
+El undo es UNDO_L8, de 10 MB y con AUTOEXTENSIBLE = NO, y UNDO_RETENTION está en 900 s. 
+El informe falló con ORA-01555 a los 20,62 s (Elapsed). En V$UNDOSTAT, SSOLDERRCNT = 1, que es justo ese ORA-01555, y MAXQUERYLEN (la consulta más larga del intervalo) sale 0, o sea, no refleja los 20 s del informe. Lo importante es TUNED_UNDORETENTION = 19 s: como el undo no puede crecer, Oracle solo consigue guardar unos 19 s de undo en vez de los 900 que le pido, y un informe que necesita datos de hace 20 s ya no los encuentra. En diagnosticar, el alert log también recoge el error.
+
+Evidencia: `docs/bitacora/lab8/evidencia/casos/ 20261220T212806Z_C05_provocar.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T212843Z_C05_entender.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T212914Z_C05_diagnosticar.txt`
+
 2. ¿Quién sufre el error y quién lo provoca? ¿Por qué RETENTION GUARANTEE no es gratis?
+
+Lo sufre el lector: el informe abre su cursor con la foto de un momento y, para seguir viendo los datos como estaban entonces, necesita el undo de los bloques que se van cambiando. Lo provoca el escritor, el proceso por lotes que hace COMMIT cada 1000 filas. 
+Ese undo confirmado no se libera, pasa a UNEXPIRED (en diagnosticar los 9 MB estaban así), pero como no hay sitio ni garantía, Oracle lo reutiliza para que el lote pueda seguir (gastó 6195 bloques) y el informe se queda sin su foto.
+RETENTION GUARANTEE prohíbe justo eso y protege al lector, pero entonces paga el escritor: si no queda sitio, su DML falla con ORA-30036, que es lo de C06.
+
+Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T212843Z_C05_entender.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T212914Z_C05_diagnosticar.txt`
+  `docs/bitacora/lab8/evidencia/casos/20261220T213152Z_C05_observar.txt`
+
 
 ## Parte C · C06 · ORA-30036
 1. Bloques y MB de undo que necesitaba la carga (USED_UBLK) y tamaño del undo cuando falló.
+
+   Cuando falló, el undo era UNDO_L8, de 10 MB y con AUTOEXTENSIBLE = NO. La carga petó a los 0,85 s con ORA-30036 sobre
+   'UNDO_L8', y en diagnosticar NOSPACEERRCNT = 1 lo confirma. Al repetirla con el undo ya ampliado, USED_UBLK salió 5651
+   bloques, que son 44,1 MB, más de 4 veces lo que había. El undo de una transacción activa no se puede reutilizar hasta que
+   termina, así que tiene que caber entero: el tamaño mínimo del undo es el de la transacción más grande que vayas a lanzar.
+
+   Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T214332Z_C06_provocar.txt`,
+   `docs/bitacora/lab8/evidencia/casos/20261220T214339Z_C06_entender.txt`,
+   `docs/bitacora/lab8/evidencia/casos/20261220T214345Z_C06_diagnosticar.txt` y
+   `docs/bitacora/lab8/evidencia/casos/20261220T214550Z_C06_validar.txt`
+
 2. ¿Qué pasaría con la atomicidad si partieras la carga en lotes con COMMIT? ¿Cuándo lo aceptarías?
+
+   Ahora la carga es un solo UPDATE, así que va a todo o nada: cuando falló, se deshizo entera (entender). Si la parto en lotes
+   con COMMIT deja de ser atómica: si falla a mitad, los lotes confirmados se quedan y solo se deshace el último, así que la
+   tabla queda a medias y tengo que saber por dónde seguir. Además el problema pasa a los lectores: el undo de cada lote
+   confirmado queda UNEXPIRED, pero sin sitio ni garantía se reutiliza, y un informe largo se lleva un ORA-01555, como en C05
+   (allí con COMMIT cada 1000 filas). Solo lo aceptaría si la carga se puede reanudar o repetir sin problema y la lanzo en
+   una ventana sin informes, sin nadie leyendo mucho rato a la vez.
+
+   Evidencia: `docs/bitacora/lab8/evidencia/casos/20261220T214339Z_C06_entender.txt`,
+   `docs/bitacora/lab8/evidencia/casos/20261220T214601Z_C06_observar.txt` y
+   `docs/bitacora/lab8/evidencia/casos/20261220T212843Z_C05_entender.txt`
 
 ## Parte C · C12 · Recuperación de la instancia
 1. ¿Qué valores tenían las cuentas 1 y 2 tras la caída y por qué una sobrevive y la otra no? Copia las líneas del alert log que lo prueban.
